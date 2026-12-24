@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Meme frame</title>
+<style>
+:root{--bg:#f3f1ec;--ink:#222;--mute:#6b675f;--line:#d6d1c7;--accent:#9d2b2b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:860px;margin:auto;padding:24px 16px 60px}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:20px;margin:40px 0 4px}
+p{margin:4px 0 14px;color:var(--mute)}
+.tool{display:flex;flex-wrap:wrap;gap:28px}
+.bezel{background:#1b1b1d;padding:16px;border-radius:8px;width:min(100%,312px);align-self:flex-start}
+canvas{display:block;width:100%;background:#dcdcd2;touch-action:none;cursor:grab}
+.controls{flex:1 1 260px;display:flex;flex-direction:column;gap:14px}
+label{display:block;font-weight:600}
+input[type=range],input[type=date]{width:100%;margin-top:4px;font:inherit}
+input[type=date]{padding:8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+button,.btn{font:inherit;padding:10px 14px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);cursor:pointer;text-decoration:none;display:inline-block}
+.main{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #3a6ea5;outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:18px}
+figure{margin:0}figure img{width:100%;display:block;border:6px solid #1b1b1d;border-radius:4px}
+figcaption{font-size:14px;overflow-wrap:anywhere}figcaption small{color:var(--mute);display:block}
+</style>
+</head>
+<body><main>
+<h1>Meme frame</h1>
+<p>Pick a picture, drag it into place and see how it will look on the frame. The frame adds the date at the bottom by itself. Nothing is uploaded until you do it on GitHub.</p>
+<div class="tool">
+  <div class="bezel"><canvas id="view" width="480" height="800" aria-label="Preview of the picture on the frame"></canvas></div>
+  <div class="controls">
+    <label>1. Picture<br><input type="file" id="file" accept="image/*"></label>
+    <div><label>2. Size<input type="range" id="zoom" min="0" max="1" step="0.005" value="0" disabled></label>
+      <div class="row"><button id="fill" disabled>Fill the screen</button><button id="whole" disabled>Show it whole</button></div></div>
+    <label>3. Special day (optional)<input type="date" id="date"></label>
+    <div><button id="save" class="main" disabled>4. Save the picture</button></div>
+    <div><a class="btn" id="upload" target="_blank" rel="noopener" href="https://github.com/Syntexior/memes/upload/main/memes/daily">5. Upload it on GitHub</a>
+      <p id="where">Choose the saved file there and press “Commit changes”.</p></div>
+  </div>
+</div>
+<h2>On the frame now</h2>
+<p>A new upload shows up here after a few minutes. The colours are close to the real screen, not exact.</p>
+<div class="grid" id="grid"></div>
+</main>
+<script>
+const W=480,H=800,$=id=>document.getElementById(id);
+// Same colours and dithering as tools/meme_convert.py: [ideal colour, how the panel really looks]
+const PAL=[[[0,0,0],[30,30,35]],[[255,255,255],[220,220,210]],[[255,255,0],[225,200,30]],[[255,0,0],[170,30,30]],[[0,0,255],[40,70,160]],[[0,255,0],[50,120,70]]];
+const view=$('view').getContext('2d'),work=document.createElement('canvas');work.width=W;work.height=H;
+const wctx=work.getContext('2d',{willReadFrequently:true});
+let img=null,cx=0,cy=0,timer=0;
+const contain=()=>Math.min(W/img.width,H/img.height),cover=()=>Math.max(W/img.width,H/img.height);
+const scale=()=>contain()*Math.pow(cover()*2.5/contain(),+$('zoom').value);
+const setScale=s=>{$('zoom').value=Math.log(s/contain())/Math.log(cover()*2.5/contain())};
+function clamp(){const s=scale(),hw=W/2/s,hh=H/2/s;
+  cx=img.width<=2*hw+.5?img.width/2:Math.min(img.width-hw,Math.max(hw,cx));
+  cy=img.height<=2*hh+.5?img.height/2:Math.min(img.height-hh,Math.max(hh,cy))}
+function compose(){clamp();const s=scale();wctx.fillStyle='#fff';wctx.fillRect(0,0,W,H);wctx.imageSmoothingQuality='high';
+  wctx.drawImage(img,W/2-cx*s,H/2-cy*s,img.width*s,img.height*s)}
+function dither(){const out=wctx.getImageData(0,0,W,H),d=out.data,n=W*H,f=new Float32Array(n*3);
+  let mean=0;const c8=v=>v<0?0:v>255?255:v;
+  for(let i=0;i<n;i++){const r=d[i*4],g=d[i*4+1],b=d[i*4+2],l=.299*r+.587*g+.114*b;
+    f[i*3]=c8(l+1.4*(r-l));f[i*3+1]=c8(l+1.4*(g-l));f[i*3+2]=c8(l+1.4*(b-l));mean+=.299*f[i*3]+.587*f[i*3+1]+.114*f[i*3+2]}
+  mean/=n;for(let i=0;i<n*3;i++)f[i]=c8(mean+1.1*(f[i]-mean));
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*3,r=c8(f[i]),g=c8(f[i+1]),b=c8(f[i+2]);let best=0,bd=1e9;
+    for(let k=0;k<6;k++){const p=PAL[k][0],q=(r-p[0])**2+(g-p[1])**2+(b-p[2])**2;if(q<bd){bd=q;best=k}}
+    const p=PAL[best][0],e=[r-p[0],g-p[1],b-p[2]],o=(y*W+x)*4;
+    for(let c=0;c<3;c++){d[o+c]=PAL[best][1][c];
+      if(x+1<W)f[i+3+c]+=e[c]*7/16;if(y+1<H){if(x)f[i+W*3-3+c]+=e[c]*3/16;f[i+W*3+c]+=e[c]*5/16;if(x+1<W)f[i+W*3+3+c]+=e[c]/16}}}
+  view.putImageData(out,0,0);label()}
+// The frame prints the date itself; this only shows where it will sit.
+function label(){const d=$('date').value?new Date($('date').value+'T12:00'):new Date(),
+  t=d.getDate()+' '+d.toLocaleDateString('en-GB',{month:'long'})+' '+d.getFullYear();
+  view.font='25px system-ui,sans-serif';const w=view.measureText(t).width+24;
+  view.fillStyle='#dcdcd2';view.fillRect((W-w)/2,H-24-34,w,34);view.fillStyle='#1e1e23';view.textAlign='center';view.textBaseline='middle';view.fillText(t,W/2,H-24-16)}
+function draw(){if(!img)return;compose();view.drawImage(work,0,0);clearTimeout(timer);timer=setTimeout(dither,120)}
+$('file').onchange=async e=>{const file=e.target.files[0];if(!file)return;
+  try{img=await createImageBitmap(file)}catch{alert('This picture type can’t be opened here. Try a JPG or a screenshot of it.');return}
+  cx=img.width/2;cy=img.height/2;for(const id of['zoom','fill','whole','save'])$(id).disabled=false;setScale(cover());draw()};
+$('zoom').oninput=draw;
+$('fill').onclick=()=>{setScale(cover());draw()};$('whole').onclick=()=>{$('zoom').value=0;draw()};
+const cv=$('view');let last=null;
+cv.onpointerdown=e=>{if(img){last=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)}};
+cv.onpointermove=e=>{if(!last)return;const k=W/cv.clientWidth/scale();cx-=(e.clientX-last[0])*k;cy-=(e.clientY-last[1])*k;last=[e.clientX,e.clientY];draw()};
+cv.onpointerup=cv.onpointercancel=()=>{last=null};
+$('date').onchange=()=>{draw();const s=!!$('date').value;$('upload').href='https://github.com/Syntexior/memes/upload/main/memes/'+(s?'special':'daily');
+  $('where').textContent=s?'Saved as a special day. It repeats every year on that date. Press “Save” again after changing the date.':'Choose the saved file there and press “Commit changes”.'};
+$('save').onclick=()=>{compose();work.toBlob(b=>{const a=document.createElement('a'),t=new Date(),z=v=>String(v).padStart(2,'0');
+  a.download=($('date').value?$('date').value.slice(5):`meme-${t.getFullYear()}${z(t.getMonth()+1)}${z(t.getDate())}-${z(t.getHours())}${z(t.getMinutes())}${z(t.getSeconds())}`)+'.png';
+  a.href=URL.createObjectURL(b);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)},'image/png')};
+(async()=>{const get=u=>fetch(u+'?t='+Date.now()).then(r=>r.json()),[man,list]=await Promise.all([get('manifest.json'),get('preview/index.json')]);
+  const day=864e5,start=Date.parse(man.start),n=new Date(),today=Date.UTC(n.getFullYear(),n.getMonth(),n.getDate());
+  for(const m of list){let when;
+    if('daily'in m){const from=Math.max(today,start),off=((m.daily-(from-start)/day)%man.count+man.count)%man.count;
+      when='Next: '+new Date(from+off*day).toLocaleDateString(undefined,{day:'numeric',month:'long',timeZone:'UTC'})}
+    else when='Special day: '+m.date;
+    const f=document.createElement('figure'),i=new Image(),c=document.createElement('figcaption'),s=document.createElement('small');
+    i.src=m.img+'?t='+Date.now();i.alt=m.name;i.loading='lazy';c.textContent=m.name;s.textContent=when;c.append(s);f.append(i,c);$('grid').append(f)}
+})().catch(()=>{$('grid').textContent='The gallery could not be loaded. Try again in a few minutes.'});
+</script>
+</body></html>
