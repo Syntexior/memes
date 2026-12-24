@@ -77,8 +77,7 @@ function dither(){const out=wctx.getImageData(0,0,W,H),d=out.data,n=W*H,f=new Fl
 // The frame prints the date itself; this only shows where it will sit.
 function label(){const d=$('date').value?new Date($('date').value+'T12:00'):new Date(),
   t=d.getDate()+' '+d.toLocaleDateString('en-GB',{month:'long'})+' '+d.getFullYear();
-  view.font='25px system-ui,sans-serif';const w=view.measureText(t).width+24;
-  view.fillStyle='#dcdcd2';view.fillRect((W-w)/2,H-24-34,w,34);view.fillStyle='#1e1e23';view.textAlign='center';view.textBaseline='middle';view.fillText(t,W/2,H-24-16)}
+  view.font='bold 31px system-ui,sans-serif';view.fillStyle='#1e1e23';view.textAlign='center';view.textBaseline='middle';view.fillText(t,W/2,H-24-20)}
 function draw(){if(!img)return;compose();view.drawImage(work,0,0);clearTimeout(timer);timer=setTimeout(dither,120)}
 $('file').onchange=async e=>{const file=e.target.files[0];if(!file)return;
   try{img=await createImageBitmap(file)}catch{alert('This picture type can’t be opened here. Try a JPG or a screenshot of it.');return}
