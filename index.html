@@ -17,8 +17,8 @@ p{margin:4px 0 14px;color:var(--mute)}
 canvas{display:block;width:100%;background:#dcdcd2;touch-action:none;cursor:grab}
 .controls{flex:1 1 260px;display:flex;flex-direction:column;gap:14px}
 label{display:block;font-weight:600}
-input[type=range],input[type=date]{width:100%;margin-top:4px;font:inherit}
-input[type=date]{padding:8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
+input[type=range],input[type=date],select{width:100%;margin-top:4px;font:inherit}
+input[type=date],select{padding:8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 button,.btn{font:inherit;padding:10px 14px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);cursor:pointer;text-decoration:none;display:inline-block}
 .main{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -38,7 +38,10 @@ figcaption{font-size:14px;overflow-wrap:anywhere}figcaption small{color:var(--mu
     <label>1. Picture<br><input type="file" id="file" accept="image/*"></label>
     <div><label>2. Size<input type="range" id="zoom" min="0" max="1" step="0.005" value="0" disabled></label>
       <div class="row"><button id="fill" disabled>Fill the screen</button><button id="whole" disabled>Show it whole</button></div></div>
-    <label>3. Special day (optional)<input type="date" id="date"></label>
+    <div><label>3. When to show it<select id="when">
+      <option value="">Any day, in turn with the others</option><option value="once">On one date only</option><option value="year">Every year on a date</option>
+      <option value="monday">Every Monday</option><option value="tuesday">Every Tuesday</option><option value="wednesday">Every Wednesday</option><option value="thursday">Every Thursday</option><option value="friday">Every Friday</option><option value="saturday">Every Saturday</option><option value="sunday">Every Sunday</option></select></label>
+      <input type="date" id="date" aria-label="Date" hidden></div>
     <div><button id="save" class="main" disabled>4. Save the picture</button></div>
     <div><a class="btn" id="upload" target="_blank" rel="noopener" href="https://github.com/Syntexior/memes/upload/main/memes/daily">5. Upload it on GitHub</a>
       <p id="where">Choose the saved file there and press “Commit changes”.</p></div>
@@ -74,31 +77,39 @@ function dither(){const out=wctx.getImageData(0,0,W,H),d=out.data,n=W*H,f=new Fl
     for(let c=0;c<3;c++){d[o+c]=PAL[best][1][c];
       if(x+1<W)f[i+3+c]+=e[c]*7/16;if(y+1<H){if(x)f[i+W*3-3+c]+=e[c]*3/16;f[i+W*3+c]+=e[c]*5/16;if(x+1<W)f[i+W*3+3+c]+=e[c]/16}}}
   view.putImageData(out,0,0);label()}
+const DAYS=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+function nextDay(){const d=new Date(),k=DAYS.indexOf($('when').value);if(k>=0)d.setDate(d.getDate()+(k-d.getDay()+7)%7);return d}
 // The frame prints the date itself; this only shows where it will sit.
-function label(){const d=$('date').value?new Date($('date').value+'T12:00'):new Date(),
+function label(){const d=dated()&&$('date').value?new Date($('date').value+'T12:00'):nextDay(),
   t=d.getDate()+' '+d.toLocaleDateString('en-GB',{month:'long'})+' '+d.getFullYear();
-  view.font='bold 31px system-ui,sans-serif';view.fillStyle='#1e1e23';view.textAlign='center';view.textBaseline='middle';view.fillText(t,W/2,H-24-20)}
+  view.font='bold 31px system-ui,sans-serif';view.fillStyle='#1e1e23';view.textAlign='center';view.textBaseline='middle';view.fillText(t,W/2,H-24-15);view.fillText(d.toLocaleDateString('en-GB',{weekday:'long'}),W/2,H-24-15-34)}
 function draw(){if(!img)return;compose();view.drawImage(work,0,0);clearTimeout(timer);timer=setTimeout(dither,120)}
 $('file').onchange=async e=>{const file=e.target.files[0];if(!file)return;
   try{img=await createImageBitmap(file)}catch{alert('This picture type can’t be opened here. Try a JPG or a screenshot of it.');return}
-  cx=img.width/2;cy=img.height/2;for(const id of['zoom','fill','whole','save'])$(id).disabled=false;setScale(cover());draw()};
+  cx=img.width/2;cy=img.height/2;for(const id of['zoom','fill','whole'])$(id).disabled=false;setScale(cover());changed()};
 $('zoom').oninput=draw;
 $('fill').onclick=()=>{setScale(cover());draw()};$('whole').onclick=()=>{$('zoom').value=0;draw()};
 const cv=$('view');let last=null;
 cv.onpointerdown=e=>{if(img){last=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)}};
 cv.onpointermove=e=>{if(!last)return;const k=W/cv.clientWidth/scale();cx-=(e.clientX-last[0])*k;cy-=(e.clientY-last[1])*k;last=[e.clientX,e.clientY];draw()};
 cv.onpointerup=cv.onpointercancel=()=>{last=null};
-$('date').onchange=()=>{draw();const s=!!$('date').value;$('upload').href='https://github.com/Syntexior/memes/upload/main/memes/'+(s?'special':'daily');
-  $('where').textContent=s?'Saved as a special day. It repeats every year on that date. Press “Save” again after changing the date.':'Choose the saved file there and press “Commit changes”.'};
-$('save').onclick=()=>{compose();work.toBlob(b=>{const a=document.createElement('a'),t=new Date(),z=v=>String(v).padStart(2,'0');
-  a.download=($('date').value?$('date').value.slice(5):`meme-${t.getFullYear()}${z(t.getMonth()+1)}${z(t.getDate())}-${z(t.getHours())}${z(t.getMinutes())}${z(t.getSeconds())}`)+'.png';
+const dated=()=>['once','year'].includes($('when').value);
+function changed(){const w=$('when').value,d=dated();$('date').hidden=!d;draw();
+  $('save').disabled=!img||(d&&!$('date').value);
+  $('upload').href='https://github.com/Syntexior/memes/upload/main/memes/'+(w?'special':'daily');
+  $('where').textContent=(w?'Press “Save” again after changing the day. ':'')+'Choose the saved file there and press “Commit changes”.'}
+$('when').onchange=$('date').onchange=changed;
+const stamp=()=>{const t=new Date(),z=v=>String(v).padStart(2,'0');return `${t.getFullYear()}${z(t.getMonth()+1)}${z(t.getDate())}-${z(t.getHours())}${z(t.getMinutes())}${z(t.getSeconds())}`};
+const fileName=()=>{const w=$('when').value,d=$('date').value;return (w==='once'?d:w==='year'?d.slice(5):(w||'meme')+'-'+stamp())+'.png'};
+$('save').onclick=()=>{compose();work.toBlob(b=>{const a=document.createElement('a');a.download=fileName();
   a.href=URL.createObjectURL(b);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)},'image/png')};
 (async()=>{const get=u=>fetch(u+'?t='+Date.now()).then(r=>r.json()),[man,list]=await Promise.all([get('manifest.json'),get('preview/index.json')]);
   const day=864e5,start=Date.parse(man.start),n=new Date(),today=Date.UTC(n.getFullYear(),n.getMonth(),n.getDate());
   for(const m of list){let when;
     if('daily'in m){const from=Math.max(today,start),off=((m.daily-(from-start)/day)%man.count+man.count)%man.count;
       when='Next: '+new Date(from+off*day).toLocaleDateString(undefined,{day:'numeric',month:'long',timeZone:'UTC'})}
-    else when='Special day: '+m.date;
+    else if(m.weekday)when='Every '+m.weekday[0].toUpperCase()+m.weekday.slice(1);
+    else when=(m.date.length>5?'Only on ':'Every year on ')+new Date((m.date.length>5?m.date:'2024-'+m.date)+'T12:00').toLocaleDateString(undefined,m.date.length>5?{day:'numeric',month:'long',year:'numeric'}:{day:'numeric',month:'long'});
     const f=document.createElement('figure'),i=new Image(),c=document.createElement('figcaption'),s=document.createElement('small');
     i.src=m.img+'?t='+Date.now();i.alt=m.name;i.loading='lazy';c.textContent=m.name;s.textContent=when;c.append(s);f.append(i,c);$('grid').append(f)}
 })().catch(()=>{$('grid').textContent='The gallery could not be loaded. Try again in a few minutes.'});

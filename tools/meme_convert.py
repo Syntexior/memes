@@ -13,7 +13,9 @@ Input folders:
   (in site/memes/ on the PC, memes/ in the GitHub repo)
   memes/daily/      one meme per day, in filename order (001_cat.jpg, 002_...)
   memes/focus.json  optional {"001.jpg": [0.4, 0.5]}: crop that meme to fill the screen around this point
-  memes/special/    date-pinned memes, named MM-DD.ext (every year) or YYYY-MM-DD.ext (once)
+  memes/special/    date-pinned memes, named MM-DD.ext (every year) or YYYY-MM-DD.ext (once),
+                    or for a weekday: monday.ext, monday-2.ext, ... (several take turns, week by week)
+                    Order of priority: exact date, yearly date, weekday, daily list.
 
 Output:
   site/manifest.json, site/d/0000.bin ..., site/s/<date>.bin   -> upload to static hosting
@@ -52,6 +54,7 @@ SITE = ROOT / "site" if (ROOT / "site").is_dir() else ROOT
 MEMES = SITE / "memes"
 IMG_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"}
 SPECIAL_RE = re.compile(r"^(\d{4}-)?\d{2}-\d{2}$")
+WEEKDAY_RE = re.compile(r"^(monday|tuesday|wednesday|thursday|friday|saturday|sunday)(-[\w-]+)?$")
 
 
 def palette_image() -> Image.Image:
@@ -281,7 +284,8 @@ def main():
 
     daily = images_in(args.daily)
     special = [p for p in images_in(args.special) if SPECIAL_RE.match(p.stem)]
-    skipped = [p.name for p in images_in(args.special) if not SPECIAL_RE.match(p.stem)]
+    weekly = [p for p in images_in(args.special) if WEEKDAY_RE.match(p.stem)]
+    skipped = [p.name for p in images_in(args.special) if p not in special and p not in weekly]
     if not daily:
         sys.exit(f"No images in {args.daily} - add some memes first.")
 
@@ -291,7 +295,7 @@ def main():
         reset_dir(args.fw_data / "fallback")
     gallery = []  # read by index.html
 
-    manifest = {"version": 1, "start": args.start, "count": len(daily), "special": {}}
+    manifest = {"version": 1, "start": args.start, "count": len(daily), "special": {}, "weekday": {}}
 
     for i, src in enumerate(daily):
         data, prev = convert(src, args)
@@ -310,6 +314,15 @@ def main():
         manifest["special"][src.stem] = f"s/{src.stem}.bin"
         print(f"special {src.stem:<10} {src.name}")
 
+    for src in weekly:
+        weekday = WEEKDAY_RE.match(src.stem).group(1)
+        data, prev = convert(src, args)
+        (args.site / "s" / f"{src.stem}.bin").write_bytes(data)
+        upright(prev, args).save(args.site / "preview" / f"s{src.stem}.png")
+        gallery.append({"img": f"preview/s{src.stem}.png", "name": src.name, "weekday": weekday})
+        manifest["weekday"].setdefault(weekday, []).append(f"s/{src.stem}.bin")
+        print(f"weekly  {weekday:<10} {src.name}")
+
     (args.site / "manifest.json").write_text(json.dumps(manifest, indent=1))
     (args.site / "preview" / "index.json").write_text(json.dumps(gallery, indent=1))
     (args.site / ".nojekyll").write_text("")
@@ -318,7 +331,7 @@ def main():
     if not args.site_only:
         print(f"{min(len(daily), args.fallback_count)} fallback memes -> {args.fw_data / 'fallback'}")
     if skipped:
-        print("Skipped special files (name must be MM-DD or YYYY-MM-DD):", ", ".join(skipped))
+        print("Skipped special files (name must be MM-DD, YYYY-MM-DD or a weekday):", ", ".join(skipped))
 
 
 if __name__ == "__main__":
