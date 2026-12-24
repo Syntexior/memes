@@ -2,5 +2,6 @@
  "version": 1,
  "start": "2026-12-25",
  "count": 2,
- "special": {}
+ "special": {},
+ "weekday": {}
 }
