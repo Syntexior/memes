@@ -38,7 +38,7 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 W, H = 800, 480
 FRAME_BYTES = W * H // 2
 
-# Index order -> (ideal RGB used for dithering, native panel code, approximate real panel RGB for previews)
+# Index order -> (ideal RGB for text screens, native panel code, approximate real panel RGB for photos and previews)
 PALETTE = [
     ("black",  (0, 0, 0),       0x0, (30, 30, 35)),
     ("white",  (255, 255, 255), 0x1, (220, 220, 210)),
@@ -57,17 +57,18 @@ SPECIAL_RE = re.compile(r"^(\d{4}-)?\d{2}-\d{2}$")
 WEEKDAY_RE = re.compile(r"^(monday|tuesday|wednesday|thursday|friday|saturday|sunday)(-[\w-]+)?$")
 
 
-def palette_image() -> Image.Image:
+def palette_image(column: int) -> Image.Image:
     flat = []
-    for _, rgb, _, _ in PALETTE:
-        flat += rgb
-    flat += list(PALETTE[0][1]) * (256 - len(PALETTE))
+    for entry in PALETTE:
+        flat += entry[column]
+    flat += list(PALETTE[0][column]) * (256 - len(PALETTE))
     p = Image.new("P", (1, 1))
     p.putpalette(flat)
     return p
 
 
-PAL_IMG = palette_image()
+PAL_IMG = palette_image(1)    # ideal colours: text screens and the test pattern
+REAL_IMG = palette_image(3)   # what the panel really shows: photos, with far less coloured grain
 
 
 def prepare(img: Image.Image, orientation: str, fit: str, saturation: float, contrast: float,
@@ -121,6 +122,14 @@ def quantize(img: Image.Image) -> Image.Image:
     return img.quantize(palette=PAL_IMG, dither=Image.Dither.FLOYDSTEINBERG)
 
 
+def quantize_photo(img: Image.Image) -> Image.Image:
+    """Squeeze the picture into the panel's real black..white range, then mix it from the panel's real colours."""
+    black, white = PALETTE[0][3], PALETTE[1][3]
+    img = Image.merge("RGB", [ch.point([round(lo + (hi - lo) * v / 255) for v in range(256)])
+                              for ch, lo, hi in zip(img.split(), black, white)])
+    return img.quantize(palette=REAL_IMG, dither=Image.Dither.FLOYDSTEINBERG)
+
+
 def pack(q: Image.Image) -> bytes:
     idx = q.tobytes()
     codes = [PALETTE[i if i < len(PALETTE) else 0][2] for i in range(256)]
@@ -144,7 +153,7 @@ def convert(src: Path, args) -> tuple[bytes, Image.Image]:
     focus = FOCUS.get(src.name)
     fit = "fill" if focus else args.fit
     with Image.open(src) as im:
-        q = quantize(prepare(im, args.orientation, fit, args.saturation, args.contrast, focus or (0.5, 0.5)))
+        q = quantize_photo(prepare(im, args.orientation, fit, args.saturation, args.contrast, focus or (0.5, 0.5)))
     return pack(q), preview(q)
 
 
@@ -262,7 +271,7 @@ def main():
                     help="which way the panel is turned in portrait; flip to 270 if images are upside down")
     ap.add_argument("--fit", choices=["pad", "fill"], default="pad",
                     help="pad = whole meme with white bars (safe for text); fill = crop to fill the screen")
-    ap.add_argument("--saturation", type=float, default=1.4)
+    ap.add_argument("--saturation", type=float, default=1.3)
     ap.add_argument("--contrast", type=float, default=1.1)
     ap.add_argument("--fallback-count", type=int, default=20, help="memes baked into flash for offline days")
     ap.add_argument("--shift", type=int, default=0,
