@@ -31,7 +31,7 @@ figcaption{font-size:14px;overflow-wrap:anywhere}figcaption small{color:var(--mu
 </head>
 <body><main>
 <h1>Meme frame</h1>
-<p>Pick a picture, drag it into place and see how it will look on the frame. The frame adds the date at the bottom by itself. Nothing is uploaded until you do it on GitHub.</p>
+<p>Pick a picture, drag it into place and see how it will look on the frame. The frame adds the date in the bottom left corner by itself. Nothing is uploaded until you do it on GitHub.</p>
 <div class="tool">
   <div class="bezel"><canvas id="view" width="480" height="800" aria-label="Preview of the picture on the frame"></canvas></div>
   <div class="controls">
@@ -81,8 +81,10 @@ const DAYS=['sunday','monday','tuesday','wednesday','thursday','friday','saturda
 function nextDay(){const d=new Date(),k=DAYS.indexOf($('when').value);if(k>=0)d.setDate(d.getDate()+(k-d.getDay()+7)%7);return d}
 // The frame prints the date itself; this only shows where it will sit.
 function label(){const d=dated()&&$('date').value?new Date($('date').value+'T12:00'):nextDay(),
-  t=d.getDate()+' '+d.toLocaleDateString('en-GB',{month:'long'})+' '+d.getFullYear();
-  view.font='bold 31px system-ui,sans-serif';view.fillStyle='#1e1e23';view.textAlign='center';view.textBaseline='middle';view.fillText(t,W/2,H-24-15);view.fillText(d.toLocaleDateString('en-GB',{weekday:'long'}),W/2,H-24-15-34)}
+  g=(o)=>d.toLocaleDateString('en-GB',o),
+  lines=[['800 86px',d.getDate(),H-103],['bold 36px',g({weekday:'long'}),H-65],['28px',g({month:'long'})+' '+d.getFullYear(),H-30]];
+  view.textAlign='left';view.textBaseline='alphabetic';view.lineJoin='round';view.lineWidth=7;view.strokeStyle='#1e1e23';view.fillStyle='#ebebe6';
+  for(const m of['strokeText','fillText'])for(const[f,t,y]of lines){view.font=f+' system-ui,sans-serif';view[m](t,24,y)}}
 function draw(){if(!img)return;compose();view.drawImage(work,0,0);clearTimeout(timer);timer=setTimeout(dither,120)}
 $('file').onchange=async e=>{const file=e.target.files[0];if(!file)return;
   try{img=await createImageBitmap(file)}catch{alert('This picture type can’t be opened here. Try a JPG or a screenshot of it.');return}
